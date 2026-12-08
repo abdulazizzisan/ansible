@@ -1,0 +1,48 @@
+---
+# Installs dust (https://github.com/bootandy/dust), a more intuitive `du`, and aliases du -> dust.
+# Crate: du-dust, binary: dust.
+- name: Dust
+  hosts: servers
+  gather_facts: true
+
+  tasks:
+    - name: Resolve target user
+      ansible.builtin.import_tasks: tasks/resolve_user.yml
+
+    - name: Dust for the target user
+      become: "{{ become_target }}"
+      become_user: "{{ target_user }}"
+      environment:
+        PATH: "{{ cargo_bin }}:{{ ansible_facts['env']['PATH'] }}"
+      block:
+        - name: Check that cargo is installed
+          ansible.builtin.stat:
+            path: "{{ cargo_bin }}/cargo"
+          register: cargo_exe
+
+        - name: Require Rust
+          ansible.builtin.assert:
+            that: cargo_exe.stat.exists
+            fail_msg: "cargo not found in {{ cargo_bin }}. Run 01-rust.yml first."
+            quiet: true
+
+        - name: Install dust with cargo (takes a few minutes)
+          ansible.builtin.command: cargo install --locked du-dust
+          args:
+            creates: "{{ cargo_bin }}/dust"
+
+        - name: Verify dust
+          ansible.builtin.command: dust --version
+          changed_when: false
+          check_mode: false
+
+    - name: Set up ~/.bash_aliases
+      ansible.builtin.import_tasks: tasks/bash_aliases.yml
+
+    - name: Add dust aliases
+      ansible.builtin.lineinfile:
+        path: "{{ target_home }}/.bash_aliases"
+        regexp: "^alias {{ item.key }}="
+        line: "alias {{ item.key }}={{ item.value }}"
+      loop: "{{ dust_aliases | dict2items }}"
+      become: true

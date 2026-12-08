@@ -31,6 +31,9 @@ exa_aliases:
   lt: exa --tree --level=2 --group-directories-first
   tree: exa --tree --group-directories-first
 
+dust_aliases:
+  du: dust
+
 # Ubuntu's default ls aliases in ~/.bashrc, removed because exa replaces them.
 bashrc_default_ls_aliases:
   - "    alias ls='ls --color=auto'"

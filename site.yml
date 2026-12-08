@@ -8,3 +8,6 @@
 
 - name: Exa
   ansible.builtin.import_playbook: 03-exa.yml
+
+- name: Dust
+  ansible.builtin.import_playbook: 04-dust.yml
