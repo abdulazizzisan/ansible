@@ -11,3 +11,6 @@
 
 - name: Dust
   ansible.builtin.import_playbook: 04-dust.yml
+
+- name: Zellij
+  ansible.builtin.import_playbook: 05-zellij.yml

@@ -1,0 +1,67 @@
+---
+# Installs zellij (https://zellij.dev) with cargo and deploys files/zellij/config.kdl
+# (zellij's default config, adjusted to match the tmux setup: mouse, vi-style scrolling, clipboard).
+- name: Zellij
+  hosts: servers
+  gather_facts: true
+
+  tasks:
+    - name: Resolve target user
+      ansible.builtin.import_tasks: tasks/resolve_user.yml
+
+    - name: Install vim (zellij's scrollback_editor in the config)
+      ansible.builtin.apt:
+        name: vim
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      become: true
+
+    - name: Zellij for the target user
+      become: "{{ become_target }}"
+      become_user: "{{ target_user }}"
+      environment:
+        PATH: "{{ cargo_bin }}:{{ ansible_facts['env']['PATH'] }}"
+      block:
+        - name: Check that cargo is installed
+          ansible.builtin.stat:
+            path: "{{ cargo_bin }}/cargo"
+          register: cargo_exe
+
+        - name: Require Rust
+          ansible.builtin.assert:
+            that: cargo_exe.stat.exists
+            fail_msg: "cargo not found in {{ cargo_bin }}. Run 01-rust.yml first."
+            quiet: true
+
+        - name: Install zellij with cargo (large build, can take 15-30+ minutes)
+          ansible.builtin.command: cargo install --locked zellij
+          args:
+            creates: "{{ cargo_bin }}/zellij"
+
+        - name: Verify zellij
+          ansible.builtin.command: zellij --version
+          changed_when: false
+          check_mode: false
+
+        - name: Create ~/.config/zellij
+          ansible.builtin.file:
+            path: "{{ target_home }}/.config/zellij"
+            state: directory
+            mode: "0755"
+
+        - name: Deploy zellij config
+          ansible.builtin.copy:
+            src: files/zellij/config.kdl
+            dest: "{{ target_home }}/.config/zellij/config.kdl"
+            mode: "0644"
+            backup: true
+
+        - name: Validate zellij config
+          ansible.builtin.command: zellij setup --check
+          register: zellij_check
+          changed_when: false
+          check_mode: false
+          failed_when: >-
+            zellij_check.rc != 0 or
+            '[CONFIG FILE]: Well defined.' not in zellij_check.stdout
