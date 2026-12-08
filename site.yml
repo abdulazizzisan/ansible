@@ -1,0 +1,10 @@
+---
+# Full initial setup, in order.
+- name: Rust toolchain
+  ansible.builtin.import_playbook: 01-rust.yml
+
+- name: Bat
+  ansible.builtin.import_playbook: 02-bat.yml
+
+- name: Exa
+  ansible.builtin.import_playbook: 03-exa.yml

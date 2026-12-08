@@ -1,0 +1,55 @@
+---
+# Installs exa (https://github.com/ogham/exa) with cargo and replaces the ls aliases.
+- name: Exa
+  hosts: servers
+  gather_facts: true
+
+  tasks:
+    - name: Resolve target user
+      ansible.builtin.import_tasks: tasks/resolve_user.yml
+
+    - name: Exa for the target user
+      become: "{{ become_target }}"
+      become_user: "{{ target_user }}"
+      environment:
+        PATH: "{{ cargo_bin }}:{{ ansible_facts['env']['PATH'] }}"
+      block:
+        - name: Check that cargo is installed
+          ansible.builtin.stat:
+            path: "{{ cargo_bin }}/cargo"
+          register: cargo_exe
+
+        - name: Require Rust
+          ansible.builtin.assert:
+            that: cargo_exe.stat.exists
+            fail_msg: "cargo not found in {{ cargo_bin }}. Run 01-rust.yml first."
+            quiet: true
+
+        - name: Install exa with cargo (takes a few minutes)
+          ansible.builtin.command: cargo install exa
+          args:
+            creates: "{{ cargo_bin }}/exa"
+
+        - name: Verify exa
+          ansible.builtin.command: exa --version
+          changed_when: false
+          check_mode: false
+
+    - name: Set up ~/.bash_aliases
+      ansible.builtin.import_tasks: tasks/bash_aliases.yml
+
+    - name: Add exa aliases
+      ansible.builtin.lineinfile:
+        path: "{{ target_home }}/.bash_aliases"
+        regexp: "^alias {{ item.key }}="
+        line: "alias {{ item.key }}='{{ item.value }}'"
+      loop: "{{ exa_aliases | dict2items }}"
+      become: true
+
+    - name: Remove Ubuntu's default ls aliases from ~/.bashrc
+      ansible.builtin.lineinfile:
+        path: "{{ target_home }}/.bashrc"
+        line: "{{ item }}"
+        state: absent
+      loop: "{{ bashrc_default_ls_aliases }}"
+      become: true

@@ -1,0 +1,12 @@
+---
+# Shared: work out target_user's home and cargo paths, and whether we must "become" that user.
+- name: Look up target user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ target_user }}"
+
+- name: Set user paths
+  ansible.builtin.set_fact:
+    target_home: "{{ ansible_facts.getent_passwd[target_user][4] }}"
+    cargo_bin: "{{ ansible_facts.getent_passwd[target_user][4] }}/.cargo/bin"
+    become_target: "{{ target_user != ansible_facts['user_id'] }}"

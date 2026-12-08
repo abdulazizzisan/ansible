@@ -1,0 +1,40 @@
+---
+# User that gets Rust, bat, exa and the aliases. Defaults to the SSH login user.
+target_user: "{{ ansible_facts['user_id'] }}"
+
+# Rust toolchain (installed via the official rustup installer: https://rustup.rs)
+rust_toolchain: stable
+rust_profile: default # rustc, cargo, rust-std, rust-docs, rustfmt, clippy
+rust_components: # extras on top of the profile
+  - rust-src
+  - rust-analyzer
+
+# System packages cargo needs to build crates (C linker, pkg-config, OpenSSL headers).
+# acl lets Ansible switch to target_user when it differs from the login user.
+rust_build_packages:
+  - build-essential
+  - pkg-config
+  - libssl-dev
+  - curl
+  - ca-certificates
+  - acl
+
+# Aliases written to ~/.bash_aliases
+bat_aliases:
+  cat: bat
+
+exa_aliases:
+  ls: exa --group-directories-first
+  ll: exa -alF --group-directories-first --git
+  la: exa -a --group-directories-first
+  l: exa -F --group-directories-first
+  lt: exa --tree --level=2 --group-directories-first
+  tree: exa --tree --group-directories-first
+
+# Ubuntu's default ls aliases in ~/.bashrc, removed because exa replaces them.
+bashrc_default_ls_aliases:
+  - "    alias ls='ls --color=auto'"
+  - "# some more ls aliases"
+  - "alias ll='ls -alF'"
+  - "alias la='ls -A'"
+  - "alias l='ls -CF'"

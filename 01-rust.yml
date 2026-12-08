@@ -1,0 +1,102 @@
+---
+# Installs the Rust toolchain the officially recommended way (rustup, https://rustup.rs):
+#   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+- name: Rust toolchain (rustup)
+  hosts: servers
+  gather_facts: true
+
+  tasks:
+    - name: Resolve target user
+      ansible.builtin.import_tasks: tasks/resolve_user.yml
+
+    - name: Install build dependencies
+      ansible.builtin.apt:
+        name: "{{ rust_build_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      become: true
+
+    - name: Rust for the target user
+      become: "{{ become_target }}"
+      become_user: "{{ target_user }}"
+      environment:
+        PATH: "{{ cargo_bin }}:{{ ansible_facts['env']['PATH'] }}"
+      block:
+        - name: Check for rustup
+          ansible.builtin.stat:
+            path: "{{ cargo_bin }}/rustup"
+          register: rustup_bin
+
+        - name: Install rustup
+          when: not rustup_bin.stat.exists
+          block:
+            - name: Download the official rustup installer
+              ansible.builtin.get_url:
+                url: https://sh.rustup.rs
+                dest: "{{ target_home }}/rustup-init.sh"
+                mode: "0700"
+
+            - name: Run rustup installer
+              ansible.builtin.command: >-
+                sh {{ target_home }}/rustup-init.sh -y
+                --default-toolchain {{ rust_toolchain }}
+                --profile {{ rust_profile }}
+              args:
+                creates: "{{ cargo_bin }}/rustup"
+
+          always:
+            - name: Remove rustup installer
+              ansible.builtin.file:
+                path: "{{ target_home }}/rustup-init.sh"
+                state: absent
+
+        - name: Install / update toolchain {{ rust_toolchain }}
+          ansible.builtin.command: rustup toolchain install {{ rust_toolchain }} --profile {{ rust_profile }}
+          register: toolchain_install
+          changed_when: "'unchanged' not in toolchain_install.stdout"
+
+        - name: Read default toolchain
+          ansible.builtin.command: rustup default
+          register: rustup_default
+          changed_when: false
+          check_mode: false
+
+        - name: Set default toolchain
+          ansible.builtin.command: rustup default {{ rust_toolchain }}
+          when: not rustup_default.stdout.startswith(rust_toolchain ~ '-')
+          changed_when: true
+
+        - name: List installed components
+          ansible.builtin.command: rustup component list --installed
+          register: installed_components
+          changed_when: false
+          check_mode: false
+
+        - name: Add extra components
+          ansible.builtin.command: rustup component add {{ item }}
+          loop: "{{ rust_components }}"
+          when: installed_components.stdout_lines | select('match', '^' ~ item ~ '-') | list | length == 0
+          changed_when: true
+
+        # rustup adds this itself; enforced here so PATH is right even if it was installed with --no-modify-path.
+        - name: Load cargo environment in shell startup files
+          ansible.builtin.lineinfile:
+            path: "{{ target_home }}/{{ item }}"
+            line: '. "$HOME/.cargo/env"'
+            create: true
+            mode: "0644"
+          loop:
+            - .profile
+            - .bashrc
+
+        - name: Verify toolchain
+          ansible.builtin.command: "{{ item }} --version"
+          loop: [rustup, rustc, cargo]
+          register: rust_versions
+          changed_when: false
+          check_mode: false
+
+        - name: Show versions
+          ansible.builtin.debug:
+            msg: "{{ rust_versions.results | map(attribute='stdout_lines') | map('first') | list }}"
